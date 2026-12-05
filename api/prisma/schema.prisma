@@ -1,0 +1,207 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../generated/prisma"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model carritos {
+  id_carrito      Int               @id @default(autoincrement())
+  id_cliente      Int?
+  user_id         Int?
+  fecha_creacion  DateTime?         @default(now()) @db.Timestamp(6)
+  estado          String?           @default("active") @db.VarChar(30)
+  clientes        clientes?         @relation(fields: [id_cliente], references: [id_cliente], onDelete: NoAction, onUpdate: NoAction)
+  users           users?            @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_carritos_user")
+  detalle_carrito detalle_carrito[]
+
+  @@index([user_id, estado], map: "idx_carritos_user_estado")
+}
+
+model categorias {
+  id_categoria Int         @id @default(autoincrement())
+  nombre       String?     @db.VarChar(100)
+  descripcion  String?     @db.VarChar(255)
+  estado       Boolean?
+  productos    productos[]
+}
+
+model clientes {
+  id_cliente     Int        @id @default(autoincrement())
+  nombre         String?    @db.VarChar(100)
+  apellido       String?    @db.VarChar(100)
+  telefono       String?    @db.VarChar(20)
+  correo         String?    @unique @db.VarChar(150)
+  direccion      String?    @db.VarChar(255)
+  fecha_registro DateTime?  @db.Timestamp(6)
+  carritos       carritos[]
+  usuarios       usuarios?
+  ventas         ventas[]
+}
+
+model detalle_carrito {
+  id_detalle_carrito Int       @id @default(autoincrement())
+  id_carrito         Int
+  id_producto        Int
+  cantidad           Int?
+  carritos           carritos  @relation(fields: [id_carrito], references: [id_carrito], onDelete: Cascade, onUpdate: NoAction)
+  productos          productos @relation(fields: [id_producto], references: [id_producto], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([id_carrito, id_producto], map: "uq_detalle_carrito_carrito_producto")
+}
+
+model detalle_metodo_pago {
+  id_detalle_pago Int          @id @default(autoincrement())
+  id_venta        Int
+  id_metodo_pago  Int
+  monto           Decimal?     @db.Decimal(10, 2)
+  referencia      String?      @db.VarChar(150)
+  fecha_pago      DateTime?    @db.Timestamp(6)
+  estado          String?      @db.VarChar(30)
+  metodos_pago    metodos_pago @relation(fields: [id_metodo_pago], references: [id_metodo_pago], onDelete: NoAction, onUpdate: NoAction)
+  ventas          ventas       @relation(fields: [id_venta], references: [id_venta], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model detalle_ventas {
+  id_detalle_venta Int       @id @default(autoincrement())
+  id_venta         Int
+  id_producto      Int
+  cantidad         Int?
+  precio_unitario  Decimal?  @db.Decimal(10, 2)
+  subtotal         Decimal?  @db.Decimal(10, 2)
+  productos        productos @relation(fields: [id_producto], references: [id_producto], onDelete: NoAction, onUpdate: NoAction)
+  ventas           ventas    @relation(fields: [id_venta], references: [id_venta], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model metodos_pago {
+  id_metodo_pago      Int                   @id @default(autoincrement())
+  nombre              String?               @db.VarChar(100)
+  descripcion         String?               @db.VarChar(255)
+  estado              Boolean?
+  detalle_metodo_pago detalle_metodo_pago[]
+}
+
+model productos {
+  id_producto     Int               @id @default(autoincrement())
+  id_categoria    Int
+  nombre          String?           @db.VarChar(150)
+  descripcion     String?
+  precio          Decimal?          @db.Decimal(10, 2)
+  stock           Int?
+  imagen          String?           @db.VarChar(255)
+  estado          Boolean?
+  fecha_registro  DateTime?         @db.Timestamp(6)
+  detalle_carrito detalle_carrito[]
+  detalle_ventas  detalle_ventas[]
+  categorias      categorias        @relation(fields: [id_categoria], references: [id_categoria], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model usuarios {
+  id_usuario Int      @id @default(autoincrement())
+  id_cliente Int      @unique
+  usuario    String?  @unique @db.VarChar(50)
+  password   String?  @db.VarChar(255)
+  rol        String?  @db.VarChar(30)
+  estado     Boolean?
+  clientes   clientes @relation(fields: [id_cliente], references: [id_cliente], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model ventas {
+  id_venta            Int                   @id @default(autoincrement())
+  id_cliente          Int
+  fecha_venta         DateTime?             @db.Timestamp(6)
+  total               Decimal?              @db.Decimal(10, 2)
+  estado              String?               @db.VarChar(30)
+  direccion_entrega   String?               @db.VarChar(255)
+  detalle_metodo_pago detalle_metodo_pago[]
+  detalle_ventas      detalle_ventas[]
+  clientes            clientes              @relation(fields: [id_cliente], references: [id_cliente], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model addresses {
+  id             Int      @id @default(autoincrement())
+  user_id        Int
+  type           String   @default("shipping") @db.VarChar(20)
+  recipient_name String   @db.VarChar(200)
+  phone          String?  @db.VarChar(30)
+  country        String   @db.VarChar(100)
+  state          String?  @db.VarChar(100)
+  city           String   @db.VarChar(100)
+  address_line1  String   @db.VarChar(255)
+  address_line2  String?  @db.VarChar(255)
+  postal_code    String?  @db.VarChar(20)
+  is_default     Boolean  @default(false)
+  created_at     DateTime @default(now()) @db.Timestamptz(6)
+  updated_at     DateTime @default(now()) @db.Timestamptz(6)
+  users          users    @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_addresses_user")
+
+  @@index([user_id], map: "idx_addresses_user_id")
+  @@index([user_id, type], map: "idx_addresses_user_type")
+}
+
+model permissions {
+  id               Int                @id @default(autoincrement())
+  key              String             @unique @db.VarChar(100)
+  name             String             @db.VarChar(100)
+  description      String?            @db.VarChar(255)
+  created_at       DateTime           @default(now()) @db.Timestamptz(6)
+  updated_at       DateTime           @default(now()) @db.Timestamptz(6)
+  role_permissions role_permissions[]
+}
+
+model role_permissions {
+  role_id       Int
+  permission_id Int
+  created_at    DateTime    @default(now()) @db.Timestamptz(6)
+  updated_at    DateTime    @default(now()) @db.Timestamptz(6)
+  permissions   permissions @relation(fields: [permission_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_role_permissions_permission")
+  roles         roles       @relation(fields: [role_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_role_permissions_role")
+
+  @@id([role_id, permission_id])
+  @@index([permission_id], map: "idx_role_permissions_permission_id")
+}
+
+model roles {
+  id               Int                @id @default(autoincrement())
+  name             String             @unique @db.VarChar(100)
+  description      String?            @db.VarChar(255)
+  status           String             @default("active") @db.VarChar(20)
+  created_at       DateTime           @default(now()) @db.Timestamptz(6)
+  updated_at       DateTime           @default(now()) @db.Timestamptz(6)
+  role_permissions role_permissions[]
+  user_roles       user_roles[]
+}
+
+model user_roles {
+  user_id    Int
+  role_id    Int
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  roles      roles    @relation(fields: [role_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_user_roles_role")
+  users      users    @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_user_roles_user")
+
+  @@id([user_id, role_id])
+  @@index([role_id], map: "idx_user_roles_role_id")
+}
+
+model users {
+  id                Int          @id @default(autoincrement())
+  first_name        String       @db.VarChar(100)
+  last_name         String       @db.VarChar(100)
+  email             String       @unique @db.VarChar(255)
+  password_hash     String       @db.VarChar(255)
+  phone             String?      @db.VarChar(30)
+  status            String       @default("active") @db.VarChar(20)
+  email_verified_at DateTime?    @db.Timestamptz(6)
+  last_login_at     DateTime?    @db.Timestamptz(6)
+  created_at        DateTime     @default(now()) @db.Timestamptz(6)
+  updated_at        DateTime     @default(now()) @db.Timestamptz(6)
+  addresses         addresses[]
+  carritos          carritos[]
+  user_roles        user_roles[]
+
+  @@index([status], map: "idx_users_status")
+}
