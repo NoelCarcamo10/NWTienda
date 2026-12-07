@@ -12,7 +12,6 @@ export function AuthPage({ onSuccess, notice }) {
     last_name: "",
     email: "",
     password: "",
-    phone: "",
   });
 
   function updateField(field, value) {
@@ -41,7 +40,6 @@ export function AuthPage({ onSuccess, notice }) {
           last_name: form.last_name.trim(),
           email: form.email.trim(),
           password: form.password,
-          ...(form.phone.trim() ? { phone: form.phone.trim() } : {}),
         };
         await register(payload);
       }
@@ -143,19 +141,6 @@ export function AuthPage({ onSuccess, notice }) {
               }
             />
           </label>
-
-          {mode === "register" && (
-            <label className="field">
-              <span>Teléfono (opcional)</span>
-              <input
-                type="tel"
-                maxLength={30}
-                value={form.phone}
-                onChange={(e) => updateField("phone", e.target.value)}
-                placeholder="+504 9999-9999"
-              />
-            </label>
-          )}
 
           <button
             type="submit"

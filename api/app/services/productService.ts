@@ -211,7 +211,20 @@ export const productService = {
     async deleteProduct(id: number) {
         const existing = await prisma.productos.findUnique({
             where: { id_producto: id },
-            select: { id_producto: true },
+            include: {
+                categorias: {
+                    select: {
+                        id_categoria: true,
+                        nombre: true,
+                    },
+                },
+                _count: {
+                    select: {
+                        detalle_carrito: true,
+                        detalle_ventas: true,
+                    },
+                },
+            },
         });
 
         if (!existing) {
@@ -222,9 +235,32 @@ export const productService = {
             );
         }
 
-        const deactivated = await prisma.productos.update({
+        const hasReferences =
+            existing._count.detalle_carrito > 0 ||
+            existing._count.detalle_ventas > 0;
+
+        if (hasReferences) {
+            const deactivated = await prisma.productos.update({
+                where: { id_producto: id },
+                data: { estado: false },
+                include: {
+                    categorias: {
+                        select: {
+                            id_categoria: true,
+                            nombre: true,
+                        },
+                    },
+                },
+            });
+
+            return {
+                ...serializeProduct(deactivated),
+                deleted: false,
+            };
+        }
+
+        const deleted = await prisma.productos.delete({
             where: { id_producto: id },
-            data: { estado: false },
             include: {
                 categorias: {
                     select: {
@@ -235,6 +271,9 @@ export const productService = {
             },
         });
 
-        return serializeProduct(deactivated);
+        return {
+            ...serializeProduct(deleted),
+            deleted: true,
+        };
     },
 };

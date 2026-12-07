@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import {
   createProductRequest,
   deleteProductRequest,
+  getProductByIdRequest,
   listCategoriesRequest,
   listProductsRequest,
   updateProductRequest,
@@ -15,6 +16,7 @@ const EMPTY_FORM = {
   precio: "",
   stock: "0",
   imagen: "",
+  estado: true,
 };
 
 function formatCurrency(value) {
@@ -30,16 +32,19 @@ export function ProductsPage({ onAddToCart }) {
   const canCreate = hasPermission("products.create");
   const canUpdate = hasPermission("products.update");
   const canDelete = hasPermission("products.delete");
+  const isAdminCatalog = canCreate || canUpdate || canDelete;
 
   const [categories, setCategories] = useState([]);
   const [products, setProducts] = useState([]);
   const [search, setSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("");
+  const [includeInactive, setIncludeInactive] = useState(false);
   const [quantities, setQuantities] = useState({});
   const [loading, setLoading] = useState(true);
   const [busyProductId, setBusyProductId] = useState(null);
   const [feedback, setFeedback] = useState({ type: "", text: "" });
 
+  const [selectedProduct, setSelectedProduct] = useState(null);
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
@@ -53,6 +58,7 @@ export function ProductsPage({ onAddToCart }) {
         listProductsRequest({
           search,
           categoryId: selectedCategory || undefined,
+          includeInactive: isAdminCatalog && includeInactive,
           limit: 50,
         }),
       ]);
@@ -66,7 +72,7 @@ export function ProductsPage({ onAddToCart }) {
     } finally {
       setLoading(false);
     }
-  }, [search, selectedCategory]);
+  }, [search, selectedCategory, includeInactive, isAdminCatalog]);
 
   useEffect(() => {
     let cancelled = false;
@@ -76,6 +82,7 @@ export function ProductsPage({ onAddToCart }) {
       listProductsRequest({
         search,
         categoryId: selectedCategory || undefined,
+        includeInactive: isAdminCatalog && includeInactive,
         limit: 50,
       }),
     ])
@@ -102,7 +109,7 @@ export function ProductsPage({ onAddToCart }) {
     return () => {
       cancelled = true;
     };
-  }, [search, selectedCategory]);
+  }, [search, selectedCategory, includeInactive, isAdminCatalog]);
 
   function getQty(productId) {
     return quantities[productId] ?? 1;
@@ -132,6 +139,22 @@ export function ProductsPage({ onAddToCart }) {
     }
   }
 
+  async function handleViewDetail(productId) {
+    setBusyProductId(productId);
+    setFeedback({ type: "", text: "" });
+    try {
+      const detail = await getProductByIdRequest(productId);
+      setSelectedProduct(detail);
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        text: err.message || "No se pudo cargar el detalle del producto",
+      });
+    } finally {
+      setBusyProductId(null);
+    }
+  }
+
   function openCreateForm() {
     setEditingId(null);
     setForm({
@@ -152,6 +175,7 @@ export function ProductsPage({ onAddToCart }) {
       precio: String(product.precio ?? ""),
       stock: String(product.stock ?? 0),
       imagen: product.imagen ?? "",
+      estado: product.estado !== false,
     });
     setShowForm(true);
   }
@@ -168,6 +192,7 @@ export function ProductsPage({ onAddToCart }) {
       precio: Number(form.precio),
       stock: Number(form.stock),
       imagen: form.imagen.trim() || null,
+      ...(editingId ? { estado: Boolean(form.estado) } : {}),
     };
 
     try {
@@ -181,6 +206,7 @@ export function ProductsPage({ onAddToCart }) {
       setShowForm(false);
       setEditingId(null);
       setForm(EMPTY_FORM);
+      setSelectedProduct(null);
       await loadCatalog();
     } catch (err) {
       setFeedback({
@@ -193,13 +219,23 @@ export function ProductsPage({ onAddToCart }) {
   }
 
   async function handleDeleteProduct(product) {
+    const confirmed = window.confirm(
+      `¿Eliminar el producto "${product.nombre}"?`
+    );
+    if (!confirmed) return;
+
     setBusyProductId(product.id_producto);
     setFeedback({ type: "", text: "" });
     try {
-      await deleteProductRequest(product.id_producto);
+      const result = await deleteProductRequest(product.id_producto);
+      if (selectedProduct?.id_producto === product.id_producto) {
+        setSelectedProduct(null);
+      }
       setFeedback({
         type: "success",
-        text: `"${product.nombre}" fue desactivado.`,
+        text: result?.deleted
+          ? `"${product.nombre}" eliminado correctamente.`
+          : `"${product.nombre}" desactivado (tiene movimientos asociados).`,
       });
       await loadCatalog();
     } catch (err) {
@@ -252,13 +288,25 @@ export function ProductsPage({ onAddToCart }) {
           ))}
         </select>
 
-        {(search || selectedCategory) && (
+        {isAdminCatalog && (
+          <label className="checkbox-inline">
+            <input
+              type="checkbox"
+              checked={includeInactive}
+              onChange={(e) => setIncludeInactive(e.target.checked)}
+            />
+            <span>Mostrar inactivos</span>
+          </label>
+        )}
+
+        {(search || selectedCategory || includeInactive) && (
           <button
             type="button"
             className="btn-secondary"
             onClick={() => {
               setSearch("");
               setSelectedCategory("");
+              setIncludeInactive(false);
             }}
           >
             Limpiar
@@ -273,6 +321,44 @@ export function ProductsPage({ onAddToCart }) {
           }`}
         >
           {feedback.text}
+        </div>
+      )}
+
+      {selectedProduct && (
+        <div className="card detail-panel">
+          <div className="admin-form-header">
+            <h2>Detalle del producto #{selectedProduct.id_producto}</h2>
+            <button
+              type="button"
+              className="btn-secondary btn-sm"
+              onClick={() => setSelectedProduct(null)}
+            >
+              Cerrar
+            </button>
+          </div>
+          <div className="detail-grid">
+            <div>
+              <strong>Nombre:</strong> {selectedProduct.nombre}
+            </div>
+            <div>
+              <strong>Categoría:</strong>{" "}
+              {selectedProduct.categorias?.nombre || "General"}
+            </div>
+            <div>
+              <strong>Precio:</strong> {formatCurrency(selectedProduct.precio)}
+            </div>
+            <div>
+              <strong>Stock:</strong> {selectedProduct.stock ?? 0}
+            </div>
+            <div>
+              <strong>Estado:</strong>{" "}
+              {selectedProduct.estado !== false ? "Activo" : "Inactivo"}
+            </div>
+            <div>
+              <strong>Descripción:</strong>{" "}
+              {selectedProduct.descripcion || "Sin descripción."}
+            </div>
+          </div>
         </div>
       )}
 
@@ -370,6 +456,19 @@ export function ProductsPage({ onAddToCart }) {
             />
           </label>
 
+          {editingId && (
+            <label className="checkbox-inline">
+              <input
+                type="checkbox"
+                checked={form.estado}
+                onChange={(e) =>
+                  setForm({ ...form, estado: e.target.checked })
+                }
+              />
+              <span>Producto activo</span>
+            </label>
+          )}
+
           <div className="form-actions">
             <button
               type="submit"
@@ -392,7 +491,8 @@ export function ProductsPage({ onAddToCart }) {
         <div className="product-grid">
           {products.map((product) => {
             const stock = product.stock ?? 0;
-            const outOfStock = stock <= 0;
+            const inactive = product.estado === false;
+            const unavailable = inactive || stock <= 0;
             const isBusy = busyProductId === product.id_producto;
 
             return (
@@ -415,9 +515,13 @@ export function ProductsPage({ onAddToCart }) {
                       {product.categorias?.nombre || "General"}
                     </span>
                     <span
-                      className={`stock-label ${outOfStock ? "empty" : ""}`}
+                      className={`stock-label ${unavailable ? "empty" : ""}`}
                     >
-                      {outOfStock ? "Agotado" : `Stock: ${stock}`}
+                      {inactive
+                        ? "Inactivo"
+                        : stock <= 0
+                          ? "Agotado"
+                          : `Stock: ${stock}`}
                     </span>
                   </div>
 
@@ -437,7 +541,7 @@ export function ProductsPage({ onAddToCart }) {
                       type="number"
                       min={1}
                       max={Math.max(1, stock)}
-                      disabled={outOfStock || isBusy}
+                      disabled={unavailable || isBusy}
                       value={getQty(product.id_producto)}
                       onChange={(e) =>
                         setQty(product.id_producto, e.target.value, stock)
@@ -448,36 +552,42 @@ export function ProductsPage({ onAddToCart }) {
                     <button
                       type="button"
                       className="btn-primary"
-                      disabled={outOfStock || isBusy}
+                      disabled={unavailable || isBusy}
                       onClick={() => handleAdd(product)}
                     >
                       {isBusy ? "Agregando..." : "Agregar"}
                     </button>
                   </div>
 
-                  {(canUpdate || canDelete) && (
-                    <div className="admin-actions">
-                      {canUpdate && (
-                        <button
-                          type="button"
-                          className="btn-secondary btn-sm"
-                          onClick={() => openEditForm(product)}
-                        >
-                          Editar
-                        </button>
-                      )}
-                      {canDelete && (
-                        <button
-                          type="button"
-                          className="btn-danger btn-sm"
-                          disabled={isBusy}
-                          onClick={() => handleDeleteProduct(product)}
-                        >
-                          Desactivar
-                        </button>
-                      )}
-                    </div>
-                  )}
+                  <div className="admin-actions">
+                    <button
+                      type="button"
+                      className="btn-secondary btn-sm"
+                      disabled={isBusy}
+                      onClick={() => handleViewDetail(product.id_producto)}
+                    >
+                      Ver
+                    </button>
+                    {canUpdate && (
+                      <button
+                        type="button"
+                        className="btn-secondary btn-sm"
+                        onClick={() => openEditForm(product)}
+                      >
+                        Editar
+                      </button>
+                    )}
+                    {canDelete && (
+                      <button
+                        type="button"
+                        className="btn-danger btn-sm"
+                        disabled={isBusy}
+                        onClick={() => handleDeleteProduct(product)}
+                      >
+                        Eliminar
+                      </button>
+                    )}
+                  </div>
                 </div>
               </article>
             );

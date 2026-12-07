@@ -17,6 +17,12 @@ function getAuthenticatedUserId(res: Response): number {
 }
 
 export const cartController = {
+    async createCart(_req: Request, res: Response) {
+        const userId = getAuthenticatedUserId(res);
+        const cart = await cartService.createCart(userId);
+        return successResponse(res, cart, 201, "Carrito listo");
+    },
+
     async getCart(_req: Request, res: Response) {
         const userId = getAuthenticatedUserId(res);
         const cart = await cartService.getCart(userId);

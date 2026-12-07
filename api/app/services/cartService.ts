@@ -5,6 +5,40 @@ import type {
     UpdateCartItemInput,
 } from "../validators/cartSchema.js";
 
+const TAX_RATE = 0.15;
+
+export function roundCurrency(value: number): number {
+    return Math.round((value + Number.EPSILON) * 100) / 100;
+}
+
+export interface CartInvoiceInputItem {
+    cantidad: number;
+    precio_unitario: number;
+}
+
+export function calculateCartInvoice(items: CartInvoiceInputItem[]) {
+    const total_items = items.reduce((acc, item) => acc + item.cantidad, 0);
+    const subtotal = roundCurrency(
+        items.reduce(
+            (acc, item) => acc + roundCurrency(item.precio_unitario * item.cantidad),
+            0
+        )
+    );
+    const impuesto = roundCurrency(subtotal * TAX_RATE);
+    const total = roundCurrency(subtotal + impuesto);
+    const costo_promedio_por_articulo =
+        total_items > 0 ? roundCurrency(total / total_items) : 0;
+
+    return {
+        total_items,
+        subtotal,
+        tasa_impuesto: TAX_RATE,
+        impuesto,
+        total,
+        costo_promedio_por_articulo,
+    };
+}
+
 async function findOrCreateActiveCart(userId: number) {
     const existing = await prisma.carritos.findFirst({
         where: { user_id: userId, estado: "active" },
@@ -53,7 +87,7 @@ async function formatCart(cartId: number) {
     const items = cart.detalle_carrito.map((detail) => {
         const unitPrice = Number(detail.productos.precio ?? 0);
         const quantity = detail.cantidad ?? 0;
-        const subtotal = Number((unitPrice * quantity).toFixed(2));
+        const subtotal = roundCurrency(unitPrice * quantity);
 
         return {
             id_detalle_carrito: detail.id_detalle_carrito,
@@ -74,17 +108,13 @@ async function formatCart(cartId: number) {
         };
     });
 
-    const totalItems = items.reduce((acc, item) => acc + item.cantidad, 0);
-    const total = Number(
-        items.reduce((acc, item) => acc + item.subtotal, 0).toFixed(2)
-    );
+    const invoice = calculateCartInvoice(items);
 
     return {
         id_carrito: cart.id_carrito,
         estado: cart.estado,
         fecha_creacion: cart.fecha_creacion,
-        total_items: totalItems,
-        total,
+        ...invoice,
         items,
     };
 }
@@ -112,6 +142,11 @@ function assertProductAvailable(
 }
 
 export const cartService = {
+    async createCart(userId: number) {
+        const cart = await findOrCreateActiveCart(userId);
+        return formatCart(cart.id_carrito);
+    },
+
     async getCart(userId: number) {
         const cart = await findOrCreateActiveCart(userId);
         return formatCart(cart.id_carrito);

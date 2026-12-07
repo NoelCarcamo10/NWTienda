@@ -19,7 +19,7 @@ npm run build
 ## Endpoints disponibles
 
 - `GET /health` — Estado de la API
-- `POST /api/auth/register` — Registro de cliente (`first_name`, `last_name`, `email`, `password` min 12 chars, `phone` opcional)
+- `POST /api/auth/register` — Registro de cliente (`first_name`, `last_name`, `email`, `password` min 12 chars)
 - `POST /api/auth/login` — Inicio de sesión (`email`, `password`), devuelve `accessToken` JWT Bearer
 - `GET /api/users/me` — Perfil, roles y permisos del usuario autenticado (`Authorization: Bearer <token>`)
 - `GET /api/products/categories` — Lista de categorías activas
@@ -28,7 +28,8 @@ npm run build
 - `POST /api/products` — Crear producto (requiere permiso `products.create`)
 - `PATCH /api/products/:id` / `PUT /api/products/:id` — Actualizar producto (requiere permiso `products.update`)
 - `DELETE /api/products/:id` — Desactivar producto (requiere permiso `products.delete`)
-- `GET /api/cart` — Obtener carrito activo del usuario autenticado
+- `GET /api/cart` — Obtener carrito activo y factura calculada del usuario autenticado
+- `POST /api/cart` — Crear o recuperar el carrito activo del usuario autenticado
 - `POST /api/cart/items` — Agregar producto al carrito (`productId`, `quantity`)
 - `PATCH /api/cart/items/:itemId` — Actualizar cantidad de un artículo (`quantity`)
 - `DELETE /api/cart/items/:itemId` — Quitar un artículo del carrito

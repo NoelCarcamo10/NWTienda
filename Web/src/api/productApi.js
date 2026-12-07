@@ -16,6 +16,10 @@ export function listProductsRequest(params = {}) {
   return apiRequest(`/api/products${qs ? `?${qs}` : ""}`);
 }
 
+export function getProductByIdRequest(id) {
+  return apiRequest(`/api/products/${id}`);
+}
+
 export function createProductRequest(payload) {
   return apiRequest("/api/products", {
     method: "POST",

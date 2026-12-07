@@ -11,7 +11,6 @@ export const registerSchema = z.strictObject({
             (value) => Buffer.byteLength(value, "utf8") <= 72,
             "La contraseña no puede exceder 72 bytes UTF-8"
         ),
-    phone: z.string().trim().max(30).optional(),
 });
 
 export type RegisterInput = z.infer<typeof registerSchema>;

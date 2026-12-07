@@ -38,7 +38,6 @@ export const authService = {
                     last_name: input.last_name,
                     email: input.email,
                     password_hash: passwordHash,
-                    phone: input.phone ?? null,
                     status: "active",
                 },
                 select: {
@@ -46,7 +45,6 @@ export const authService = {
                     first_name: true,
                     last_name: true,
                     email: true,
-                    phone: true,
                     created_at: true,
                 },
             });

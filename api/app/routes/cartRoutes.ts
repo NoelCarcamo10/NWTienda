@@ -12,6 +12,8 @@ const cartRouter = Router();
 
 cartRouter.use(authenticate);
 
+cartRouter.post("/", cartController.createCart);
+
 cartRouter.get("/", cartController.getCart);
 
 cartRouter.post(

@@ -1,6 +1,7 @@
 import request from "supertest";
 import { describe, expect, it } from "vitest";
 import app from "../app.js";
+import { calculateCartInvoice } from "../services/cartService.js";
 import { addToCartSchema } from "../validators/cartSchema.js";
 import { loginSchema } from "../validators/loginSchema.js";
 import { createProductSchema } from "../validators/productSchema.js";
@@ -62,15 +63,31 @@ describe("Validadores Zod", () => {
         expect(parsed.email).toBe("usuario@ejemplo.com");
     });
 
-    it("registerSchema exige contraseña mínima de 12 caracteres", () => {
-        const invalid = registerSchema.safeParse({
+    it("registerSchema exige contraseña mínima de 12 caracteres y no acepta phone", () => {
+        const invalidShort = registerSchema.safeParse({
             first_name: "Noel",
             last_name: "Carcamo",
             email: "noel@example.com",
             password: "corta",
         });
+        expect(invalidShort.success).toBe(false);
 
-        expect(invalid.success).toBe(false);
+        const withPhone = registerSchema.safeParse({
+            first_name: "Noel",
+            last_name: "Carcamo",
+            email: "noel@example.com",
+            password: "PasswordSegura123!",
+            phone: "9999-9999",
+        });
+        expect(withPhone.success).toBe(false);
+
+        const valid = registerSchema.safeParse({
+            first_name: "Noel",
+            last_name: "Carcamo",
+            email: "noel@example.com",
+            password: "PasswordSegura123!",
+        });
+        expect(valid.success).toBe(true);
     });
 
     it("createProductSchema valida precio positivo y stock >= 0", () => {
@@ -89,5 +106,51 @@ describe("Validadores Zod", () => {
     it("addToCartSchema aplica cantidad por defecto 1", () => {
         const valid = addToCartSchema.parse({ productId: 5 });
         expect(valid).toEqual({ productId: 5, quantity: 1 });
+    });
+});
+
+describe("Cálculos de factura del carrito", () => {
+    it("retorna ceros cuando el carrito está vacío", () => {
+        expect(calculateCartInvoice([])).toEqual({
+            total_items: 0,
+            subtotal: 0,
+            tasa_impuesto: 0.15,
+            impuesto: 0,
+            total: 0,
+            costo_promedio_por_articulo: 0,
+        });
+    });
+
+    it("calcula multiplicación, suma, ISV 15%, total y división promedio", () => {
+        const invoice = calculateCartInvoice([
+            { cantidad: 2, precio_unitario: 100.5 },
+            { cantidad: 3, precio_unitario: 50 },
+        ]);
+
+        // 2 * 100.5 = 201, 3 * 50 = 150 -> subtotal = 351
+        // impuesto 15% = 52.65 -> total = 403.65 -> promedio = 403.65 / 5 = 80.73
+        expect(invoice).toEqual({
+            total_items: 5,
+            subtotal: 351,
+            tasa_impuesto: 0.15,
+            impuesto: 52.65,
+            total: 403.65,
+            costo_promedio_por_articulo: 80.73,
+        });
+    });
+
+    it("refleja correctamente la resta al disminuir o quitar artículos", () => {
+        const before = calculateCartInvoice([
+            { cantidad: 3, precio_unitario: 200 },
+            { cantidad: 1, precio_unitario: 100 },
+        ]);
+        const after = calculateCartInvoice([{ cantidad: 2, precio_unitario: 200 }]);
+
+        expect(before.subtotal).toBe(700);
+        expect(after.subtotal).toBe(400);
+        expect(before.subtotal - after.subtotal).toBe(300);
+        expect(after.impuesto).toBe(60);
+        expect(after.total).toBe(460);
+        expect(after.costo_promedio_por_articulo).toBe(230);
     });
 });

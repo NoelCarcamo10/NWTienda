@@ -154,7 +154,8 @@ export function CartPage({
                     </span>
                     <h3>{item.producto?.nombre}</h3>
                     <p className="muted">
-                      Precio unitario: {formatCurrency(item.precio_unitario)}
+                      {item.cantidad} × {formatCurrency(item.precio_unitario)} ={" "}
+                      <strong>{formatCurrency(item.subtotal)}</strong>
                     </p>
                   </div>
 
@@ -200,13 +201,27 @@ export function CartPage({
           </div>
 
           <aside className="card cart-summary">
-            <h2>Resumen</h2>
+            <h2>Factura del carrito</h2>
             <div className="summary-row">
-              <span>Artículos</span>
+              <span>Artículos (unidades)</span>
               <strong>{cart?.total_items ?? 0}</strong>
             </div>
+            <div className="summary-row">
+              <span>Subtotal</span>
+              <strong>{formatCurrency(cart?.subtotal ?? 0)}</strong>
+            </div>
+            <div className="summary-row">
+              <span>ISV (15%)</span>
+              <strong>{formatCurrency(cart?.impuesto ?? 0)}</strong>
+            </div>
+            <div className="summary-row">
+              <span>Promedio por artículo</span>
+              <strong>
+                {formatCurrency(cart?.costo_promedio_por_articulo ?? 0)}
+              </strong>
+            </div>
             <div className="summary-row summary-total">
-              <span>Total</span>
+              <span>Total a pagar</span>
               <strong>{formatCurrency(cart?.total ?? 0)}</strong>
             </div>
             <button
