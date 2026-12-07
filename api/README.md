@@ -22,6 +22,11 @@ npm run build
 - `POST /api/auth/register` — Registro de cliente (`first_name`, `last_name`, `email`, `password` min 12 chars)
 - `POST /api/auth/login` — Inicio de sesión (`email`, `password`), devuelve `accessToken` JWT Bearer
 - `GET /api/users/me` — Perfil, roles y permisos del usuario autenticado (`Authorization: Bearer <token>`)
+- `GET /api/categories` — Lista de categorías (`includeInactive=true` opcional)
+- `GET /api/categories/:id` — Detalle de una categoría
+- `POST /api/categories` — Crear categoría (requiere permiso `categories.create`)
+- `PATCH /api/categories/:id` / `PUT /api/categories/:id` — Actualizar categoría (requiere permiso `categories.update`)
+- `DELETE /api/categories/:id` — Eliminar o desactivar categoría (requiere permiso `categories.delete`)
 - `GET /api/products/categories` — Lista de categorías activas
 - `GET /api/products` — Catálogo paginado (`page`, `limit`, `search`, `categoryId`, `includeInactive`)
 - `GET /api/products/:id` — Detalle de un producto

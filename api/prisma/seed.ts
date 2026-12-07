@@ -29,6 +29,10 @@ async function main() {
     ["products.create", "Crear productos", "Permite agregar nuevos productos"],
     ["products.update", "Actualizar productos", "Permite editar productos existentes"],
     ["products.delete", "Eliminar productos", "Permite desactivar o eliminar productos"],
+    ["categories.read", "Ver categorías", "Permite consultar las categorías de productos"],
+    ["categories.create", "Crear categorías", "Permite crear nuevas categorías"],
+    ["categories.update", "Actualizar categorías", "Permite editar categorías existentes"],
+    ["categories.delete", "Eliminar categorías", "Permite desactivar o eliminar categorías"],
     ["cart.manage", "Gestionar carrito", "Permite administrar el carrito de compras"],
   ] as const;
 
@@ -47,7 +51,11 @@ async function main() {
       create: { role_id: adminRole.id, permission_id: perm.id },
     });
 
-    if (perm.key === "products.read" || perm.key === "cart.manage") {
+    if (
+      perm.key === "products.read" ||
+      perm.key === "categories.read" ||
+      perm.key === "cart.manage"
+    ) {
       await prisma.role_permissions.upsert({
         where: {
           role_id_permission_id: { role_id: customerRole.id, permission_id: perm.id },

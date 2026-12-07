@@ -3,6 +3,7 @@ import cors from "cors";
 import helmet from "helmet";
 import authRouter from "./routes/authRoutes.js";
 import cartRouter from "./routes/cartRoutes.js";
+import categoryRouter from "./routes/categoryRoutes.js";
 import productRouter from "./routes/productRoutes.js";
 import userRouter from "./routes/userRouter.js";
 
@@ -46,6 +47,7 @@ app.get("/debug/ip", (req, res) => {
 
 app.use("/api/auth", authRouter);
 app.use("/api/users", userRouter);
+app.use("/api/categories", categoryRouter);
 app.use("/api/products", productRouter);
 app.use("/api/cart", cartRouter);
 

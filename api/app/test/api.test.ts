@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import app from "../app.js";
 import { calculateCartInvoice } from "../services/cartService.js";
 import { addToCartSchema } from "../validators/cartSchema.js";
+import { createCategorySchema } from "../validators/categorySchema.js";
 import { loginSchema } from "../validators/loginSchema.js";
 import { createProductSchema } from "../validators/productSchema.js";
 import { registerSchema } from "../validators/registerSchema.js";
@@ -46,6 +47,16 @@ describe("API base & middlewares", () => {
         const response = await request(app)
             .post("/api/products")
             .send({ id_categoria: 1, nombre: "Teclado", precio: 500, stock: 5 });
+
+        expect(response.status).toBe(401);
+        expect(response.body.success).toBe(false);
+        expect(response.body.error.code).toBe("AUTH_TOKEN_REQUIRED");
+    });
+
+    it("POST /api/categories requiere autenticación", async () => {
+        const response = await request(app)
+            .post("/api/categories")
+            .send({ nombre: "Periféricos" });
 
         expect(response.status).toBe(401);
         expect(response.body.success).toBe(false);
@@ -106,6 +117,21 @@ describe("Validadores Zod", () => {
     it("addToCartSchema aplica cantidad por defecto 1", () => {
         const valid = addToCartSchema.parse({ productId: 5 });
         expect(valid).toEqual({ productId: 5, quantity: 1 });
+    });
+
+    it("createCategorySchema valida nombre mínimo y estado por defecto", () => {
+        const invalid = createCategorySchema.safeParse({ nombre: "A" });
+        expect(invalid.success).toBe(false);
+
+        const valid = createCategorySchema.parse({
+            nombre: "  Audio Profesional  ",
+            descripcion: "Micrófonos e interfaces",
+        });
+        expect(valid).toEqual({
+            nombre: "Audio Profesional",
+            descripcion: "Micrófonos e interfaces",
+            estado: true,
+        });
     });
 });
 
