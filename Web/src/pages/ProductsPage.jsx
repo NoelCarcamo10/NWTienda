@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import {
+  createCategoryRequest,
+  deleteCategoryRequest,
+  listCategoriesApiRequest,
+  updateCategoryRequest,
+} from "../api/categoryApi.js";
+import {
   createProductRequest,
   deleteProductRequest,
   getProductByIdRequest,
@@ -19,6 +25,12 @@ const EMPTY_FORM = {
   estado: true,
 };
 
+const EMPTY_CATEGORY_FORM = {
+  nombre: "",
+  descripcion: "",
+  estado: true,
+};
+
 function formatCurrency(value) {
   return new Intl.NumberFormat("es-HN", {
     style: "currency",
@@ -34,7 +46,14 @@ export function ProductsPage({ onAddToCart }) {
   const canDelete = hasPermission("products.delete");
   const isAdminCatalog = canCreate || canUpdate || canDelete;
 
+  const canCreateCategory = hasPermission("categories.create");
+  const canUpdateCategory = hasPermission("categories.update");
+  const canDeleteCategory = hasPermission("categories.delete");
+  const canManageCategories =
+    canCreateCategory || canUpdateCategory || canDeleteCategory;
+
   const [categories, setCategories] = useState([]);
+  const [adminCategories, setAdminCategories] = useState([]);
   const [products, setProducts] = useState([]);
   const [search, setSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("");
@@ -50,10 +69,16 @@ export function ProductsPage({ onAddToCart }) {
   const [form, setForm] = useState(EMPTY_FORM);
   const [savingProduct, setSavingProduct] = useState(false);
 
+  const [showCategoriesPanel, setShowCategoriesPanel] = useState(false);
+  const [editingCategoryId, setEditingCategoryId] = useState(null);
+  const [categoryForm, setCategoryForm] = useState(EMPTY_CATEGORY_FORM);
+  const [savingCategory, setSavingCategory] = useState(false);
+  const [busyCategoryId, setBusyCategoryId] = useState(null);
+
   const loadCatalog = useCallback(async () => {
     setLoading(true);
     try {
-      const [cats, prodRes] = await Promise.all([
+      const [cats, prodRes, allCats] = await Promise.all([
         listCategoriesRequest(),
         listProductsRequest({
           search,
@@ -61,9 +86,13 @@ export function ProductsPage({ onAddToCart }) {
           includeInactive: isAdminCatalog && includeInactive,
           limit: 50,
         }),
+        canManageCategories
+          ? listCategoriesApiRequest({ includeInactive: true })
+          : Promise.resolve([]),
       ]);
       setCategories(cats ?? []);
       setProducts(prodRes?.items ?? []);
+      setAdminCategories(allCats ?? []);
     } catch (err) {
       setFeedback({
         type: "error",
@@ -72,7 +101,7 @@ export function ProductsPage({ onAddToCart }) {
     } finally {
       setLoading(false);
     }
-  }, [search, selectedCategory, includeInactive, isAdminCatalog]);
+  }, [search, selectedCategory, includeInactive, isAdminCatalog, canManageCategories]);
 
   useEffect(() => {
     let cancelled = false;
@@ -85,11 +114,15 @@ export function ProductsPage({ onAddToCart }) {
         includeInactive: isAdminCatalog && includeInactive,
         limit: 50,
       }),
+      canManageCategories
+        ? listCategoriesApiRequest({ includeInactive: true })
+        : Promise.resolve([]),
     ])
-      .then(([cats, prodRes]) => {
+      .then(([cats, prodRes, allCats]) => {
         if (!cancelled) {
           setCategories(cats ?? []);
           setProducts(prodRes?.items ?? []);
+          setAdminCategories(allCats ?? []);
         }
       })
       .catch((err) => {
@@ -109,7 +142,7 @@ export function ProductsPage({ onAddToCart }) {
     return () => {
       cancelled = true;
     };
-  }, [search, selectedCategory, includeInactive, isAdminCatalog]);
+  }, [search, selectedCategory, includeInactive, isAdminCatalog, canManageCategories]);
 
   function getQty(productId) {
     return quantities[productId] ?? 1;
@@ -248,6 +281,81 @@ export function ProductsPage({ onAddToCart }) {
     }
   }
 
+  function startEditCategory(category) {
+    setEditingCategoryId(category.id_categoria);
+    setCategoryForm({
+      nombre: category.nombre ?? "",
+      descripcion: category.descripcion ?? "",
+      estado: category.estado !== false,
+    });
+  }
+
+  function resetCategoryForm() {
+    setEditingCategoryId(null);
+    setCategoryForm(EMPTY_CATEGORY_FORM);
+  }
+
+  async function handleSaveCategory(event) {
+    event.preventDefault();
+    setSavingCategory(true);
+    setFeedback({ type: "", text: "" });
+
+    const payload = {
+      nombre: categoryForm.nombre.trim(),
+      descripcion: categoryForm.descripcion.trim() || null,
+      ...(editingCategoryId ? { estado: Boolean(categoryForm.estado) } : {}),
+    };
+
+    try {
+      if (editingCategoryId) {
+        await updateCategoryRequest(editingCategoryId, payload);
+        setFeedback({ type: "success", text: "Categoría actualizada." });
+      } else {
+        await createCategoryRequest(payload);
+        setFeedback({ type: "success", text: "Categoría creada." });
+      }
+      resetCategoryForm();
+      await loadCatalog();
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        text: err.message || "No se pudo guardar la categoría",
+      });
+    } finally {
+      setSavingCategory(false);
+    }
+  }
+
+  async function handleDeleteCategory(category) {
+    const confirmed = window.confirm(
+      `¿Eliminar la categoría "${category.nombre}"?`
+    );
+    if (!confirmed) return;
+
+    setBusyCategoryId(category.id_categoria);
+    setFeedback({ type: "", text: "" });
+    try {
+      const result = await deleteCategoryRequest(category.id_categoria);
+      if (selectedCategory === String(category.id_categoria)) {
+        setSelectedCategory("");
+      }
+      setFeedback({
+        type: "success",
+        text: result?.deleted
+          ? `Categoría "${category.nombre}" eliminada.`
+          : `Categoría "${category.nombre}" desactivada (tiene productos asociados).`,
+      });
+      await loadCatalog();
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        text: err.message || "No se pudo eliminar la categoría",
+      });
+    } finally {
+      setBusyCategoryId(null);
+    }
+  }
+
   return (
     <section className="page-section">
       <div className="page-header">
@@ -255,14 +363,27 @@ export function ProductsPage({ onAddToCart }) {
           <h1>Productos</h1>
         </div>
 
-        {canCreate && (
-          <button
-            type="button"
-            className="btn-primary"
-            onClick={openCreateForm}
-          >
-            + Nuevo producto
-          </button>
+        {(canManageCategories || canCreate) && (
+          <div className="header-actions">
+            {canManageCategories && (
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => setShowCategoriesPanel((prev) => !prev)}
+              >
+                {showCategoriesPanel ? "Ocultar categorías" : "Categorías"}
+              </button>
+            )}
+            {canCreate && (
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={openCreateForm}
+              >
+                + Nuevo producto
+              </button>
+            )}
+          </div>
         )}
       </div>
 
@@ -321,6 +442,146 @@ export function ProductsPage({ onAddToCart }) {
           }`}
         >
           {feedback.text}
+        </div>
+      )}
+
+      {showCategoriesPanel && canManageCategories && (
+        <div className="card categories-panel">
+          <div className="admin-form-header">
+            <h2>Gestión de categorías</h2>
+            <button
+              type="button"
+              className="btn-secondary btn-sm"
+              onClick={() => setShowCategoriesPanel(false)}
+            >
+              Cerrar
+            </button>
+          </div>
+
+          {(canCreateCategory || (editingCategoryId && canUpdateCategory)) && (
+            <form className="form-stack" onSubmit={handleSaveCategory}>
+              <div className="form-row">
+                <label className="field">
+                  <span>Nombre de categoría</span>
+                  <input
+                    type="text"
+                    required
+                    minLength={2}
+                    maxLength={100}
+                    value={categoryForm.nombre}
+                    onChange={(e) =>
+                      setCategoryForm({ ...categoryForm, nombre: e.target.value })
+                    }
+                    placeholder="Ej. Periféricos"
+                  />
+                </label>
+
+                <label className="field">
+                  <span>Descripción (opcional)</span>
+                  <input
+                    type="text"
+                    maxLength={255}
+                    value={categoryForm.descripcion}
+                    onChange={(e) =>
+                      setCategoryForm({
+                        ...categoryForm,
+                        descripcion: e.target.value,
+                      })
+                    }
+                    placeholder="Descripción corta"
+                  />
+                </label>
+              </div>
+
+              <div className="category-form-footer">
+                {editingCategoryId ? (
+                  <label className="checkbox-inline">
+                    <input
+                      type="checkbox"
+                      checked={categoryForm.estado}
+                      onChange={(e) =>
+                        setCategoryForm({
+                          ...categoryForm,
+                          estado: e.target.checked,
+                        })
+                      }
+                    />
+                    <span>Categoría activa</span>
+                  </label>
+                ) : (
+                  <span />
+                )}
+
+                <div className="admin-actions">
+                  {editingCategoryId && (
+                    <button
+                      type="button"
+                      className="btn-secondary btn-sm"
+                      onClick={resetCategoryForm}
+                    >
+                      Cancelar edición
+                    </button>
+                  )}
+                  <button
+                    type="submit"
+                    className="btn-primary btn-sm"
+                    disabled={savingCategory}
+                  >
+                    {savingCategory
+                      ? "Guardando..."
+                      : editingCategoryId
+                        ? "Actualizar categoría"
+                        : "+ Crear categoría"}
+                  </button>
+                </div>
+              </div>
+            </form>
+          )}
+
+          <div className="category-list">
+            {adminCategories.map((cat) => {
+              const isBusy = busyCategoryId === cat.id_categoria;
+              const inactive = cat.estado === false;
+              const count = cat._count?.productos ?? 0;
+
+              return (
+                <div key={cat.id_categoria} className="category-row">
+                  <div className="category-row-info">
+                    <strong>{cat.nombre}</strong>
+                    {cat.descripcion && (
+                      <span className="muted"> — {cat.descripcion}</span>
+                    )}
+                    <div className="muted">
+                      Productos: {count} · {inactive ? "Inactiva" : "Activa"}
+                    </div>
+                  </div>
+
+                  <div className="admin-actions">
+                    {canUpdateCategory && (
+                      <button
+                        type="button"
+                        className="btn-secondary btn-sm"
+                        disabled={isBusy}
+                        onClick={() => startEditCategory(cat)}
+                      >
+                        Editar
+                      </button>
+                    )}
+                    {canDeleteCategory && (
+                      <button
+                        type="button"
+                        className="btn-danger btn-sm"
+                        disabled={isBusy}
+                        onClick={() => handleDeleteCategory(cat)}
+                      >
+                        Eliminar
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
 
